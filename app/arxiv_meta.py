@@ -15,6 +15,7 @@ _log = logging.getLogger(__name__)
 META_REFRESH_DAYS = 7  # a paper's arXiv data is asked again after this long
 META_BATCH = 100  # ids per batch
 META_BATCHES_PER_RUN = 3  # batches per nightly run (4 runs a night)
+META_NEW_PAPER_DAYS = 3  # a paper added this recently and not in the copy yet is looked up again next run
 
 
 def from_result(r) -> dict:
@@ -85,6 +86,8 @@ def refresh(batches: int = META_BATCHES_PER_RUN) -> int:
             if meta:
                 apply(p, meta)
                 updated += 1
+            elif p.created_at and p.created_at > datetime.utcnow() - timedelta(days=META_NEW_PAPER_DAYS):
+                pass  # added in the last few days, the copy may not have it yet (a failed harvest, 2026-12-18): next run
             else:  # not in the copy (withdrawn, or a bad id): look again in META_REFRESH_DAYS
                 p.arxiv_meta_at = datetime.utcnow()
         db.session.commit()

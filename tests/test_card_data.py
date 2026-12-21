@@ -75,7 +75,8 @@ def test_a_new_version_has_links_and_references_read_again(app):
 def test_nightly_refresh_asks_in_batches_only_for_visible_stale_papers(app, proj, monkeypatch):
     with app.app_context():
         fresh, _ = _add(proj["project"], "2611.00011", arxiv_meta_at=datetime.utcnow())
-        stale, _ = _add(proj["project"], "2611.00012", arxiv_meta_at=datetime.utcnow() - timedelta(days=8))
+        stale, _ = _add(proj["project"], "2611.00012", arxiv_meta_at=datetime.utcnow() - timedelta(days=8),
+                        created_at=datetime.utcnow() - timedelta(days=30))
         never, _ = _add(proj["project"], "2611.00013")
         trashed, _ = _add(proj["project"], "2611.00014", trashed=True)
         web, _ = _add(proj["project"], "web:abc")
@@ -92,6 +93,18 @@ def test_nightly_refresh_asks_in_batches_only_for_visible_stale_papers(app, proj
         assert never.arxiv_version == 2 and never.arxiv_comment == "Accepted at ICLR 2026"
         assert stale.arxiv_version is None and stale.arxiv_meta_at > datetime.utcnow() - timedelta(minutes=1)
         assert trashed.arxiv_meta_at is None and web.arxiv_meta_at is None and fresh.arxiv_version is None
+
+
+def test_new_paper_missing_from_the_copy_is_asked_again_next_run(app, proj, monkeypatch):
+    """Papers added 2026-12-18 while the harvest failed were stamped and waited a week for their version."""
+    with app.app_context():
+        new, _ = _add(proj["project"], "2611.00021")
+        old, _ = _add(proj["project"], "2611.00022", created_at=datetime.utcnow() - timedelta(days=10))
+        db.session.commit()
+        monkeypatch.setattr(arxiv_meta, "_fetch", lambda ids: {})
+        assert REAL_CARD_PASSES["arxiv_meta.refresh"]() == 0
+        assert new.arxiv_meta_at is None  # asked again next run
+        assert old.arxiv_meta_at is not None  # withdrawn or bad id: waits META_REFRESH_DAYS
 
 
 def test_the_crawl_stores_arxiv_data_and_what_the_paper_says(app, proj):
