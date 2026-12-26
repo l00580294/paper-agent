@@ -22,9 +22,12 @@ sidecars remain together on a local persistent Linux filesystem.
    and `sudo install -d -o <service-user> -g <service-group> /mnt/paper-agent-backups/paper-agent`.
 3. Confirm `findmnt -T /opt/paper-agent/data` reports a local filesystem and
    `mountpoint -q /mnt/paper-agent-backups` succeeds.
-4. Copy `.env.example` to `.env`, add the existing required secrets and LLM settings,
-   then merge the path settings from `deploy/env.compose.example`. Set `chmod 600 .env`.
-   Never commit `.env` or paste its secrets into issues/PRs.
+4. Copy `.env.example` to `.env` and add the existing required secrets and LLM settings.
+   Apply `deploy/env.compose.example` by **replacing** the example `DATABASE_URL` and
+   `LOGS_DIR` values (do not append duplicate keys), and adding `DATA_DIR`,
+   `BACKUP_HOST_DIR`, `WEB_PORT`, and `BACKUP_RETENTION_DAYS`. Set `chmod 600 .env`.
+   Never commit `.env` or paste its secrets into issues/PRs. The backup service does not
+   load `.env` and receives only its explicit database/backup settings.
 5. Check `DATA_DIR`, `BACKUP_HOST_DIR`, and `BACKUP_MOUNT` refer to the intended paths.
    The backup wrapper refuses to run if the backup disk is not mounted or if the destination
    resolves outside that mount.
