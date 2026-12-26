@@ -22,6 +22,7 @@ import logging
 import os
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 
@@ -52,10 +53,7 @@ def _db_path() -> str:
     url = os.environ.get("DATABASE_URL", "sqlite:////tmp/test.db")
     if not url.startswith("sqlite:///"):
         raise EnvironmentError(f"backup_db.py only supports a sqlite DATABASE_URL, got: {url!r}")
-    return url[len("sqlite:///"):]
-
-
-def backup_once(db_path: str, backup_dir: str) -> str:
+    return url[len("sdef backup_once(db_path: str, backup_dir: str) -> str:
     """Write today's snapshot (no-op if it already exists) and verify it's readable."""
     os.makedirs(backup_dir, exist_ok=True)
     today = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -72,28 +70,29 @@ def backup_once(db_path: str, backup_dir: str) -> str:
             finally:
                 existing.close()
         except Exception as e:
-            _log.warning("Existing backup is invalid; replacing it: %s", e)
-            os.remove(dest_path)
+            # Keep the old file until a replacement has been copied and verified. If the
+            # source is unavailable, the known-bad snapshot remains visible for diagnosis.
+            _log.warning("Existing backup is invalid; rebuilding it: %s", e)
         else:
             _log.info("Backup for %s already exists at %s -- skipping", today, dest_path)
             return dest_path
 
-    # Build in the destination directory so os.replace() is atomic on the same filesystem.
-    # A killed process may leave a temporary file, but never a half-written dated backup.
-    tmp_path = f"{dest_path}.tmp-{os.getpid()}"
-    if os.path.exists(tmp_path):
-        os.remove(tmp_path)
+    # A unique temp file in the destination directory makes the final os.replace() atomic.
+    fd, tmp_path = tempfile.mkstemp(prefix=f"{os.path.basename(dest_path)}.tmp-", dir=backup_dir)
+    os.close(fd)
     try:
         # mode=ro: the backup process should never be able to write to the live DB, even by accident.
         src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        dst = sqlite3.connect(tmp_path)
         try:
-            src.backup(dst)
+            dst = sqlite3.connect(tmp_path)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
         finally:
-            dst.close()
             src.close()
 
-        # A corrupt backup sitting unnoticed for weeks defeats the whole point -- verify before publish.
+        # Verify the completed temporary snapshot before publishing it.
         check_conn = sqlite3.connect(tmp_path)
         try:
             result = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
@@ -112,6 +111,7 @@ def backup_once(db_path: str, backup_dir: str) -> str:
     size_mb = os.path.getsize(dest_path) / (1024 * 1024)
     _log.info("Backup written: %s (%.1f MB, %d papers, integrity ok)", dest_path, size_mb, paper_count)
     return dest_path
+eturn dest_path
 
 def prune_old_backups(backup_dir: str, retention_days: int):
     now = datetime.now(timezone.utc)

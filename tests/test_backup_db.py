@@ -76,6 +76,19 @@ class TestBackupOnce:
         finally:
             conn.close()
 
+    def test_corrupt_existing_backup_is_not_removed_when_source_cannot_be_opened(self, source_db, tmp_path):
+        backup_dir = str(tmp_path / "backups")
+        dest = backup_once(source_db, backup_dir)
+        with open(dest, "wb") as f:
+            f.write(b"known-corrupt-snapshot")
+
+        with pytest.raises(sqlite3.OperationalError):
+            backup_once(str(tmp_path / "missing-source.db"), backup_dir)
+
+        with open(dest, "rb") as f:
+            assert f.read() == b"known-corrupt-snapshot"
+        assert not [name for name in os.listdir(backup_dir) if ".tmp-" in name]
+
     def test_second_call_same_day_is_noop(self, source_db, tmp_path):
         backup_dir = str(tmp_path / "backups")
         first = backup_once(source_db, backup_dir)

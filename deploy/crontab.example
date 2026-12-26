@@ -1,0 +1,13 @@
+# Install as the dedicated paper-agent service account (crontab -e).
+# The host should also use UTC; CRON_TZ makes the schedule explicit on Debian/Vixie cron.
+CRON_TZ=UTC
+BACKUP_MOUNT=/mnt/paper-agent-backups
+BACKUP_HOST_DIR=/mnt/paper-agent-backups/paper-agent
+export BACKUP_MOUNT BACKUP_HOST_DIR
+
+# One invocation per configured project crawl hour. The wrapper serializes jobs with flock
+# and passes the scheduled hour through to scripts/nightly_crawl.py.
+0 1-4 * * * /opt/paper-agent/scripts/run_nightly.sh "$(date -u +\%Y-\%m-\%dT\%H:00:00Z)" >> /opt/paper-agent/data/host-cron.log 2>&1
+
+# Snapshot before the first crawl. backup_db.py uses sqlite3.Connection.backup(), not cp.
+20 0 * * * /opt/paper-agent/scripts/run_backup.sh >> /opt/paper-agent/data/host-cron.log 2>&1
