@@ -56,6 +56,26 @@ class TestBackupOnce:
         conn.close()
         assert [r[0] for r in rows] == ["Paper A", "Paper B"]
 
+    def test_backup_is_published_without_temp_files(self, source_db, tmp_path):
+        backup_dir = str(tmp_path / "backups")
+        dest = backup_once(source_db, backup_dir)
+        assert os.path.exists(dest)
+        assert not [name for name in os.listdir(backup_dir) if ".tmp-" in name]
+
+    def test_corrupt_existing_daily_backup_is_rebuilt(self, source_db, tmp_path):
+        backup_dir = str(tmp_path / "backups")
+        dest = backup_once(source_db, backup_dir)
+        with open(dest, "wb") as f:
+            f.write(b"not a sqlite database")
+
+        rebuilt = backup_once(source_db, backup_dir)
+        assert rebuilt == dest
+        conn = sqlite3.connect(rebuilt)
+        try:
+            assert conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0] == 2
+        finally:
+            conn.close()
+
     def test_second_call_same_day_is_noop(self, source_db, tmp_path):
         backup_dir = str(tmp_path / "backups")
         first = backup_once(source_db, backup_dir)

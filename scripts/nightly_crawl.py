@@ -206,8 +206,22 @@ def _scheduled_time() -> datetime:
 
     With concurrencyPolicy Forbid a run that overlaps the previous one starts late (02:00 job began at
     02:27 on 2026-10-07); past the next full hour, wall-clock would pick the wrong projects. CronJob
-    pods are named <job>-<scheduled minutes since epoch>-<suffix>; manual/local runs fall back to now.
+    pods are named <job>-<scheduled minutes since epoch>-<suffix>. Host cron sets
+    CRAWL_SCHEDULED_AT to preserve its trigger time while waiting on the host lock;
+    manual/local runs without either source fall back to now.
     """
+    scheduled_at = os.environ.get("CRAWL_SCHEDULED_AT", "").strip()
+    if scheduled_at:
+        # Require an explicit timezone. Naive timestamps are ambiguous and must not silently
+        # inherit the container's local timezone.
+        try:
+            parsed = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"Invalid CRAWL_SCHEDULED_AT: {scheduled_at!r}") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"CRAWL_SCHEDULED_AT must include a timezone: {scheduled_at!r}")
+        return parsed.astimezone(timezone.utc)
+
     m = re.search(r"-(\d{8,})-[a-z0-9]+$", os.environ.get("HOSTNAME", ""))
     if m:
         return datetime.fromtimestamp(int(m.group(1)) * 60, timezone.utc)
@@ -229,7 +243,7 @@ def _projects_for_run(all_projects, scheduled: datetime) -> tuple[list, list]:
         CrawlLog.triggered_by == "cron", CrawlLog.started_at >= day_start)}
     caught_up = [p for p in all_projects
                  if p.crawl_hour is not None and p.crawl_hour < scheduled.hour and p.id not in crawled_today]
-    due = [p for p in all_projects if p.crawl_hour == scheduled.hour]
+    due = [p for p in all_projects if p.crawl_hour == scheduled.hour and p.id not in crawled_today]
     return sorted(caught_up, key=lambda p: p.crawl_hour) + due, caught_up
 
 

@@ -62,35 +62,56 @@ def backup_once(db_path: str, backup_dir: str) -> str:
     dest_path = os.path.join(backup_dir, f"related_work_{today}.db")
 
     if os.path.exists(dest_path):
-        _log.info("Backup for %s already exists at %s -- skipping", today, dest_path)
-        return dest_path
-
-    # mode=ro: the backup process should never be able to write to the live DB, even by accident.
-    src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    dst = sqlite3.connect(dest_path)
-    try:
-        src.backup(dst)
-    finally:
-        dst.close()
-        src.close()
-
-    # A corrupt backup sitting unnoticed for weeks defeats the whole point -- verify it now,
-    # not at restore time.
-    check_conn = sqlite3.connect(dest_path)
-    try:
-        result = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
-        if result != "ok":
-            check_conn.close()
+        try:
+            existing = sqlite3.connect(dest_path)
+            try:
+                result = existing.execute("PRAGMA integrity_check").fetchone()[0]
+                if result != "ok":
+                    raise RuntimeError(f"Existing backup integrity check failed: {result}")
+                existing.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
+            finally:
+                existing.close()
+        except Exception as e:
+            _log.warning("Existing backup is invalid; replacing it: %s", e)
             os.remove(dest_path)
-            raise RuntimeError(f"Backup integrity check failed for {dest_path}: {result}")
-        paper_count = check_conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
-    finally:
-        check_conn.close()
+        else:
+            _log.info("Backup for %s already exists at %s -- skipping", today, dest_path)
+            return dest_path
+
+    # Build in the destination directory so os.replace() is atomic on the same filesystem.
+    # A killed process may leave a temporary file, but never a half-written dated backup.
+    tmp_path = f"{dest_path}.tmp-{os.getpid()}"
+    if os.path.exists(tmp_path):
+        os.remove(tmp_path)
+    try:
+        # mode=ro: the backup process should never be able to write to the live DB, even by accident.
+        src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        dst = sqlite3.connect(tmp_path)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+
+        # A corrupt backup sitting unnoticed for weeks defeats the whole point -- verify before publish.
+        check_conn = sqlite3.connect(tmp_path)
+        try:
+            result = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
+            if result != "ok":
+                raise RuntimeError(f"Backup integrity check failed for {tmp_path}: {result}")
+            paper_count = check_conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
+        finally:
+            check_conn.close()
+
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
 
     size_mb = os.path.getsize(dest_path) / (1024 * 1024)
     _log.info("Backup written: %s (%.1f MB, %d papers, integrity ok)", dest_path, size_mb, paper_count)
     return dest_path
-
 
 def prune_old_backups(backup_dir: str, retention_days: int):
     now = datetime.now(timezone.utc)
