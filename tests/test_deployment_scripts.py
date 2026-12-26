@@ -91,3 +91,21 @@ def test_run_backup_refuses_destination_outside_backup_mount(tmp_path):
     )
     assert result.returncode == 1
     assert "outside BACKUP_MOUNT" in result.stderr
+
+
+def test_crontab_example_uses_valid_cron_environment_and_job_lines():
+    cron_path = ROOT / "deploy/crontab.example"
+    lines = [
+        line.strip()
+        for line in cron_path.read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert not any(line.startswith("export ") for line in lines)
+    assignments = [line for line in lines if "=" in line and len(line.split()) == 1]
+    jobs = [line for line in lines if line not in assignments]
+    assert "CRON_TZ=UTC" in assignments
+    assert any(line.startswith("BACKUP_MOUNT=") for line in assignments)
+    assert any(line.startswith("BACKUP_HOST_DIR=") for line in assignments)
+    assert len(jobs) == 2
+    assert all(len(line.split(maxsplit=5)) == 6 for line in jobs)
+    assert all(r"\%" in line for line in jobs if "date -u" in line)
