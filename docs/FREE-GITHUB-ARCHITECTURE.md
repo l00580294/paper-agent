@@ -59,6 +59,39 @@ addresses with real recipients. The example assigns nightly to the graduate read
 weekly to the professor. The project is crawled nightly; the existing weekly mail logic sends
 the digest on Monday after that night's crawl.
 
+## Cloud LLM provider: Groq Free
+
+The initial recommended provider is Groq's Free API plan. The application already accepts an
+OpenAI-compatible endpoint, so no provider-specific SDK or application-code fork is required.
+
+Create an account and API key from https://console.groq.com/keys. Do not enable a paid Developer
+plan or add a payment method for this free-only deployment.
+
+Configure these repository Actions secrets:
+
+| Secret | Value |
+|---|---|
+| LLM_API_BASE | https://api.groq.com/openai/v1 |
+| LLM_API_KEY | Your Groq API key |
+| LLM_MODELS | openai/gpt-oss-20b |
+
+The model ID is listed in Groq's model documentation. Groq's OpenAI-compatible base URL is
+documented at https://console.groq.com/docs/openai. If the selected model is not available to
+your account's Free plan, use a model explicitly shown as available in the Groq console and
+update LLM_MODELS accordingly.
+
+Free-plan quotas are model- and organization-specific and can change. Check the Free Plan
+Limits selector and your account's Limits page before activation; do not copy Developer-plan
+limits into a Free-plan capacity estimate. Groq returns HTTP 429 when a rate limit is exceeded.
+The nightly job must treat exhausted quota as a failed/incomplete crawl, preserve the previous
+encrypted database snapshot, and avoid sending a misleading digest. Do not automatically fall
+back to a paid model or enable billing.
+
+This is a best-effort free inference service, not a contractual production SLA. If the daily
+paper volume exceeds the account's free quota, reduce the number of LLM calls by filtering
+and deduplicating papers before model inference, or allow the run to defer to the next quota
+window. Never create multiple accounts to bypass provider limits.
+
 ## Gmail SMTP
 
 1. Enable 2-Step Verification on the Gmail account.
