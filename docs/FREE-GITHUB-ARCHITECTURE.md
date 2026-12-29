@@ -20,9 +20,7 @@ standard runners, GitHub Pages, an encrypted state branch, and Gmail SMTP.
 
 The source repository and Pages site are public. The SQLite database is **not** committed in
 plaintext. It contains recipient addresses, research interests, notes, project state and other
-private data. The workflow encrypts the database with OpenSSL AES-256-CBC + PBKDF2 with encrypt-then-MAC authentication (HMAC-SHA256),
-verified before decryption, and stores only ciphertext in the paper-agent-state branch. The encryption passphrase is the
-DB_ENCRYPTION_KEY Actions secret.
+private data. The workflow checkpoints SQLite WAL, verifies database integrity, gzip-compresses the snapshot, then encrypts it with OpenSSL AES-256-CBC + PBKDF2 and encrypt-then-MAC authentication (HMAC-SHA256). The MAC is verified before decryption. Only ciphertext is stored in the paper-agent-state branch. The encryption passphrase is the DB_ENCRYPTION_KEY Actions secret. Snapshots above 95 MiB are rejected before GitHub's 100 MB per-file limit.
 
 The public exporter uses an explicit allowlist. It publishes paper metadata and abstracts only;
 it does not publish email addresses, research-interest text, notes, tags, chat, member data,
