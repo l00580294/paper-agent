@@ -2,7 +2,7 @@
 # Called by GitHub Actions after rsync has uploaded a tested release.
 set -Eeuo pipefail
 
-ROOT="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 ARCH="$(uname -m)"
@@ -16,7 +16,7 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-if [[ ! -d "\${DATA_DIR:-/opt/paper-agent/data}" ]]; then
+if [[ ! -d "${DATA_DIR:-/opt/paper-agent/data}" ]]; then
   echo "[deploy] DATA_DIR does not exist; provision persistent data storage first" >&2
   exit 1
 fi
