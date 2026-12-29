@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, feature/oracle-arm64-github-actions]
   workflow_dispatch:
 
 permissions:
