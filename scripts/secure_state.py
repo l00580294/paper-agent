@@ -39,7 +39,7 @@ def _mac_key(passphrase: str, salt: bytes) -> bytes:
 
 def _checkpoint_sqlite(source: Path):
     with source.open("rb") as f:
-        if f.read(16) != b"SQLite format 3\\x00":
+        if f.read(16) != b"SQLite format 3\x00":
             raise SystemExit("Input is not a valid SQLite database; refusing to snapshot it")
     conn = sqlite3.connect(str(source), timeout=30)
     try:
