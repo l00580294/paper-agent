@@ -47,7 +47,7 @@ jobs:
           python -m pytest tests/ -v -m "not slow"
 
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAPER_AGENT_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     environment:
