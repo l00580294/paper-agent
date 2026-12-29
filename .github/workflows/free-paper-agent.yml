@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: paper-agent-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -129,20 +129,14 @@ jobs:
         run: python scripts/bootstrap_github_projects.py
 
       - name: Run nightly crawl
-        id: crawl
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: |
-          set +e
-          python scripts/nightly_crawl.py
-          status=$?
-          echo "status=$status" >> "$GITHUB_OUTPUT"
-          exit 0
+        run: python scripts/nightly_crawl.py
 
       - name: Export privacy-filtered static site
         run: python scripts/export_public_site.py
 
       - name: Publish new-paper GitHub notification
-        if: steps.crawl.outcome == 'success'
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -156,16 +150,21 @@ jobs:
             echo "No new papers in the digest window; no issue created."
           fi
 
-      - name: Save encrypted application state
-        if: always()
+      - name: Validate database and save encrypted application state
+        if: success()
         env:
           DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          if [ ! -s /tmp/paper-agent/paper-agent.db ]; then
-            echo "No initialized database to persist; skipping state snapshot."
-            exit 0
-          fi
+          python - <<'PY'
+          import sqlite3
+          path = "/tmp/paper-agent/paper-agent.db"
+          conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+          result = conn.execute("PRAGMA integrity_check").fetchone()
+          conn.close()
+          if not result or result[0] != "ok":
+              raise SystemExit(f"Refusing to persist invalid SQLite state: {result}")
+          PY
           python scripts/secure_state.py encrypt \
             --input /tmp/paper-agent/paper-agent.db \
             --output /tmp/paper-agent/paper-agent.db.enc
@@ -188,7 +187,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Fail workflow if crawl failed
-        if: steps.crawl.outputs.status != '' && steps.crawl.outputs.status != '0'
-        run: exit 1
