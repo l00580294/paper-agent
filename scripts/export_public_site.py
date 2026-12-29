@@ -41,6 +41,7 @@ def main():
                 if link.added_at and link.added_at >= cutoff and link.origin == "crawl":
                     digest.append(row)
     OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / ".nojekyll").write_text("", encoding="utf-8")
     (OUT / "papers.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
     (OUT / "digest_count.txt").write_text(str(len(digest)), encoding="utf-8")
     digest_lines = [f"# Paper Agent — new papers ({now:%Y-%m-%d} UTC)", "",
