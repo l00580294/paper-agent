@@ -1,8 +1,8 @@
 name: processor-prefetch-agent
 
 x-app-common: &app-common
-  image: paper-agent:5aab797-t1
-  platform: linux/amd64
+  image: paper-agent:oracle-arm64
+  platform: linux/arm64
   build:
     context: .
     dockerfile: Dockerfile
@@ -18,8 +18,6 @@ services:
   web:
     <<: *app-common
     ports:
-      # Keep the app private. Put a TLS reverse proxy in front of this loopback port
-      # or expose it only through the institution's VPN.
       - "127.0.0.1:${WEB_PORT:-5000}:5000"
     volumes:
       - "${DATA_DIR:-./data}:/data"
@@ -33,7 +31,6 @@ services:
 
   backup:
     <<: *app-common
-    # Backup code needs no LLM/SMTP/site credentials from the application's .env.
     env_file: []
     environment:
       DATABASE_URL: ${DATABASE_URL:-sqlite:////data/related_work.db}
@@ -43,6 +40,5 @@ services:
       PYTHONUNBUFFERED: "1"
     volumes:
       - "${DATA_DIR:-./data}:/data:ro"
-      # Must resolve to a directory on the separately mounted backup disk.
       - "${BACKUP_HOST_DIR:?Set BACKUP_HOST_DIR to a directory on a separate mounted disk}:/backups"
     network_mode: none
