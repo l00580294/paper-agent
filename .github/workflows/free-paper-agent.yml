@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "17 2 * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 
@@ -40,10 +42,12 @@ jobs:
           LLM_API_KEY: ci-only-key
           LLM_MODELS: ci-placeholder
           DATABASE_URL: sqlite:////tmp/paper-agent-ci.db
-        run: python -m pytest tests/ -v -m "not slow"
+        run: |
+          python -m compileall -q scripts
+          python -m pytest tests/ -v -m "not slow"
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     environment:
@@ -162,6 +166,10 @@ jobs:
           DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
+          if [ ! -s /tmp/paper-agent/paper-agent.db ]; then
+            echo "No initialized database to persist; skipping state snapshot."
+            exit 0
+          fi
           openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
             -pass env:DB_ENCRYPTION_KEY \
             -in /tmp/paper-agent/paper-agent.db \
