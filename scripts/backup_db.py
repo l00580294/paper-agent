@@ -40,7 +40,9 @@ _log = logging.getLogger(__name__)
 def _setup_logging():
     logs_dir = os.environ.get("LOGS_DIR", "/data/logs")
     os.makedirs(logs_dir, exist_ok=True)
-    handler = RotatingFileHandler(f"{logs_dir}/backup.log", maxBytes=10 * 1024 * 1024, backupCount=5)
+    handler = RotatingFileHandler(
+        f"{logs_dir}/backup.log", maxBytes=10 * 1024 * 1024, backupCount=5
+    )
     handler.setLevel(logging.INFO)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s: %(message)s"))
     root = logging.getLogger()
@@ -52,8 +54,13 @@ def _setup_logging():
 def _db_path() -> str:
     url = os.environ.get("DATABASE_URL", "sqlite:////tmp/test.db")
     if not url.startswith("sqlite:///"):
-        raise EnvironmentError(f"backup_db.py only supports a sqlite DATABASE_URL, got: {url!r}")
-    return url[len("sdef backup_once(db_path: str, backup_dir: str) -> str:
+        raise EnvironmentError(
+            f"backup_db.py only supports a sqlite DATABASE_URL, got: {url!r}"
+        )
+    return url[len("sqlite:///"):]
+
+
+def backup_once(db_path: str, backup_dir: str) -> str:
     """Write today's snapshot (no-op if it already exists) and verify it's readable."""
     os.makedirs(backup_dir, exist_ok=True)
     today = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -78,7 +85,9 @@ def _db_path() -> str:
             return dest_path
 
     # A unique temp file in the destination directory makes the final os.replace() atomic.
-    fd, tmp_path = tempfile.mkstemp(prefix=f"{os.path.basename(dest_path)}.tmp-", dir=backup_dir)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=f"{os.path.basename(dest_path)}.tmp-", dir=backup_dir
+    )
     os.close(fd)
     try:
         # mode=ro: the backup process should never be able to write to the live DB, even by accident.
@@ -98,7 +107,9 @@ def _db_path() -> str:
             result = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
             if result != "ok":
                 raise RuntimeError(f"Backup integrity check failed for {tmp_path}: {result}")
-            paper_count = check_conn.execute("SELECT COUNT(*) FROM papers").fetchone()[0]
+            paper_count = check_conn.execute(
+                "SELECT COUNT(*) FROM papers"
+            ).fetchone()[0]
         finally:
             check_conn.close()
 
@@ -109,9 +120,12 @@ def _db_path() -> str:
         raise
 
     size_mb = os.path.getsize(dest_path) / (1024 * 1024)
-    _log.info("Backup written: %s (%.1f MB, %d papers, integrity ok)", dest_path, size_mb, paper_count)
+    _log.info(
+        "Backup written: %s (%.1f MB, %d papers, integrity ok)",
+        dest_path, size_mb, paper_count
+    )
     return dest_path
-eturn dest_path
+
 
 def prune_old_backups(backup_dir: str, retention_days: int):
     now = datetime.now(timezone.utc)
@@ -128,7 +142,10 @@ def prune_old_backups(backup_dir: str, retention_days: int):
         if age_days > retention_days:
             os.remove(os.path.join(backup_dir, fname))
             removed += 1
-            _log.info("Pruned backup older than %d days: %s (age %d days)", retention_days, fname, age_days)
+            _log.info(
+                "Pruned backup older than %d days: %s (age %d days)",
+                retention_days, fname, age_days
+            )
     _log.info("Pruned %d old backup(s), retention=%d days", removed, retention_days)
 
 
