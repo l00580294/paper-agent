@@ -62,8 +62,9 @@ def encrypt(source: Path, destination: Path):
     os.close(fd)
     output = Path(output_name)
     try:
-        with source.open("rb") as src, gzip.open(compressed, "wb", compresslevel=6, mtime=0) as dst:
-            shutil.copyfileobj(src, dst, length=1024 * 1024)
+        with source.open("rb") as src, compressed.open("wb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6, mtime=0) as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
         subprocess.run([
             "openssl", "enc", "-aes-256-cbc", "-salt", "-pbkdf2",
             "-iter", str(ITERATIONS), "-md", "sha256",
