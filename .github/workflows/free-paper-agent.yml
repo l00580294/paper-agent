@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: paper-agent-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
