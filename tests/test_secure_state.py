@@ -12,23 +12,33 @@ SCRIPT = ROOT / "scripts" / "secure_state.py"
 KEY = "test-key-that-is-at-least-24-chars"
 
 
+def make_db(path: Path):
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE papers (id INTEGER PRIMARY KEY, title TEXT)")
+    conn.execute("INSERT INTO papers(title) VALUES ('private paper metadata')")
+    conn.commit()
+    conn.close()
+
+
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required")
 def test_secure_state_round_trip(tmp_path):
     source, encrypted, restored = tmp_path / "source.db", tmp_path / "state.enc", tmp_path / "restored.db"
-    source.write_bytes(b"SQLite-like test payload\x00with binary bytes" * 100)
+    make_db(source)
     env = {**os.environ, "DB_ENCRYPTION_KEY": KEY}
     subprocess.run([sys.executable, str(SCRIPT), "encrypt", "--input", str(source), "--output", str(encrypted)],
                    check=True, env=env)
-    assert source.read_bytes() not in encrypted.read_bytes()
+    assert b"private paper metadata" not in encrypted.read_bytes()
     subprocess.run([sys.executable, str(SCRIPT), "decrypt", "--input", str(encrypted), "--output", str(restored)],
                    check=True, env=env)
-    assert restored.read_bytes() == source.read_bytes()
+    conn = sqlite3.connect(restored)
+    assert conn.execute("SELECT title FROM papers").fetchone()[0] == "private paper metadata"
+    conn.close()
 
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required")
 def test_secure_state_rejects_tampering_before_decrypt(tmp_path):
     source, encrypted, restored = tmp_path / "source.db", tmp_path / "state.enc", tmp_path / "restored.db"
-    source.write_bytes(b"database")
+    make_db(source)
     env = {**os.environ, "DB_ENCRYPTION_KEY": KEY}
     subprocess.run([sys.executable, str(SCRIPT), "encrypt", "--input", str(source), "--output", str(encrypted)],
                    check=True, env=env)
@@ -40,6 +50,33 @@ def test_secure_state_rejects_tampering_before_decrypt(tmp_path):
     assert result.returncode != 0
     assert "authentication failed" in result.stderr
     assert not restored.exists()
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required")
+def test_secure_state_rejects_wrong_key(tmp_path):
+    source, encrypted, restored = tmp_path / "source.db", tmp_path / "state.enc", tmp_path / "restored.db"
+    make_db(source)
+    good = {**os.environ, "DB_ENCRYPTION_KEY": KEY}
+    bad = {**os.environ, "DB_ENCRYPTION_KEY": "different-key-that-is-also-long-enough"}
+    subprocess.run([sys.executable, str(SCRIPT), "encrypt", "--input", str(source), "--output", str(encrypted)],
+                   check=True, env=good)
+    result = subprocess.run([sys.executable, str(SCRIPT), "decrypt", "--input", str(encrypted), "--output", str(restored)],
+                            env=bad, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "authentication failed" in result.stderr
+    assert not restored.exists()
+
+
+@pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required")
+def test_secure_state_rejects_non_sqlite_input(tmp_path):
+    source, encrypted = tmp_path / "not-a-db", tmp_path / "state.enc"
+    source.write_text("not a database")
+    env = {**os.environ, "DB_ENCRYPTION_KEY": KEY}
+    result = subprocess.run([sys.executable, str(SCRIPT), "encrypt", "--input", str(source), "--output", str(encrypted)],
+                            env=env, capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "not a valid SQLite database" in result.stderr
+    assert not encrypted.exists()
 
 
 @pytest.mark.skipif(shutil.which("openssl") is None, reason="OpenSSL is required")
