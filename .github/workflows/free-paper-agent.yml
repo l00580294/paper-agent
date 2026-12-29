@@ -1,0 +1,191 @@
+name: Free Paper Agent
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: paper-agent-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  issues: write
+  pull-requests: read
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run tests
+        env:
+          SECRET_KEY: ci-only-secret
+          SITE_PASSWORD: ci-only-password
+          LLM_API_BASE: https://example.invalid/v1
+          LLM_API_KEY: ci-only-key
+          LLM_MODELS: ci-placeholder
+          DATABASE_URL: sqlite:////tmp/paper-agent-ci.db
+        run: python -m pytest tests/ -v -m "not slow"
+
+  publish:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore encrypted application state
+        env:
+          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$DB_ENCRYPTION_KEY" || { echo "Missing DB_ENCRYPTION_KEY Actions secret"; exit 1; }
+          mkdir -p /tmp/paper-agent
+          if git fetch origin paper-agent-state; then
+            git show FETCH_HEAD:state/paper-agent.db.enc > /tmp/paper-agent/paper-agent.db.enc
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -pass env:DB_ENCRYPTION_KEY \
+              -in /tmp/paper-agent/paper-agent.db.enc \
+              -out /tmp/paper-agent/paper-agent.db
+          else
+            echo "No encrypted state branch yet; this is the first run."
+          fi
+
+      - name: Configure runtime environment
+        env:
+          SECRET_KEY: ${{ secrets.PAPER_AGENT_SECRET_KEY }}
+          SITE_PASSWORD: ${{ secrets.PAPER_AGENT_SITE_PASSWORD }}
+          LLM_API_BASE: ${{ secrets.LLM_API_BASE }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODELS: ${{ secrets.LLM_MODELS }}
+          SCHOLAR_API_KEY: ${{ secrets.SCHOLAR_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          PROJECTS_CONFIG_JSON: ${{ secrets.PROJECTS_CONFIG_JSON }}
+          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS SMTP_USER SMTP_PASSWORD PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
+            value=$(printenv "$name" || true)
+            test -n "$value" || { echo "Missing required Actions secret: $name"; exit 1; }
+          done
+          {
+            echo "SECRET_KEY=$SECRET_KEY"
+            echo "SITE_PASSWORD=$SITE_PASSWORD"
+            echo "LLM_API_BASE=$LLM_API_BASE"
+            echo "LLM_API_KEY=$LLM_API_KEY"
+            echo "LLM_MODELS=$LLM_MODELS"
+            echo "SCHOLAR_API_KEY=$SCHOLAR_API_KEY"
+            echo "SMTP_HOST=smtp.gmail.com"
+            echo "SMTP_PORT=465"
+            echo "SMTP_USER=$SMTP_USER"
+            echo "SMTP_PASSWORD=$SMTP_PASSWORD"
+            echo "NOTIFIER_TYPE=email"
+            echo "SERVER_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+            echo "DATABASE_URL=sqlite:////tmp/paper-agent/paper-agent.db"
+            echo "LOGS_DIR=/tmp/paper-agent/logs"
+            echo "CRAWL_HOUR_OVERRIDE=all"
+            echo "CRAWL_DAYS_BACK=5"
+            echo "PUBLIC_DIGEST_HOURS=30"
+            echo "GITHUB_TOKEN=$GITHUB_TOKEN"
+            echo "PROJECTS_CONFIG_JSON<<__PROJECTS__"
+            printf '%s\n' "$PROJECTS_CONFIG_JSON"
+            echo "__PROJECTS__"
+          } >> "$GITHUB_ENV"
+          touch /tmp/paper-agent/paper-agent.db
+
+      - name: Bootstrap project configuration
+        run: python scripts/bootstrap_github_projects.py
+
+      - name: Run nightly crawl
+        id: crawl
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          CRAWL_SCHEDULED_AT: ${{ github.event.schedule }}
+        run: |
+          set +e
+          python scripts/nightly_crawl.py
+          status=$?
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Export privacy-filtered static site
+        run: python scripts/export_public_site.py
+
+      - name: Publish new-paper GitHub notification
+        if: steps.crawl.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(cat site/digest_count.txt)
+          if [ "$count" -gt 0 ]; then
+            date_utc=$(date -u +%F)
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "[Paper Agent] New papers — $date_utc" \
+              --body-file site/digest.md
+          else
+            echo "No new papers in the digest window; no issue created."
+          fi
+
+      - name: Save encrypted application state
+        if: always()
+        env:
+          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
+            -pass env:DB_ENCRYPTION_KEY \
+            -in /tmp/paper-agent/paper-agent.db \
+            -out /tmp/paper-agent/paper-agent.db.enc
+          git worktree add --detach /tmp/paper-agent-state "$GITHUB_SHA"
+          cd /tmp/paper-agent-state
+          git switch --orphan paper-agent-state
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p state
+          cp /tmp/paper-agent/paper-agent.db.enc state/paper-agent.db.enc
+          git add state/paper-agent.db.enc
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update encrypted Paper Agent state"
+          git push --force origin HEAD:refs/heads/paper-agent-state
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Fail workflow if crawl failed
+        if: steps.crawl.outputs.status != '' && steps.crawl.outputs.status != '0'
+        run: exit 1
