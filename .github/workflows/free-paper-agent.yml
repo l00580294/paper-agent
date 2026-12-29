@@ -120,13 +120,12 @@ jobs:
             echo "CRAWL_DAYS_BACK=5"
             echo "PUBLIC_DIGEST_HOURS=30"
             echo "GITHUB_TOKEN=$GITHUB_TOKEN"
-            echo "PROJECTS_CONFIG_JSON<<__PROJECTS__"
-            printf '%s\n' "$PROJECTS_CONFIG_JSON"
-            echo "__PROJECTS__"
           } >> "$GITHUB_ENV"
           touch /tmp/paper-agent/paper-agent.db
 
       - name: Bootstrap project configuration
+        env:
+          PROJECTS_CONFIG_JSON: ${{ secrets.PROJECTS_CONFIG_JSON }}
         run: python scripts/bootstrap_github_projects.py
 
       - name: Run nightly crawl
