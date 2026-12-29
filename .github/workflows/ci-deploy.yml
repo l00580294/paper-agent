@@ -2,7 +2,7 @@ name: CI and Oracle ARM64 deployment
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/t1-host-deployment]
   push:
     branches: [main, feature/oracle-arm64-github-actions]
   workflow_dispatch:
