@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Authenticated encryption wrapper for the SQLite state snapshot.
+"""Compress and authenticate-encrypt the SQLite state snapshot.
 
-OpenSSL encrypts with AES-256-CBC/PBKDF2; an independent HMAC-SHA256 is verified
-before decryption (encrypt-then-MAC). The passphrase is supplied only via environment.
+SQLite WAL is checkpointed before snapshotting. The database is gzip-compressed, then
+encrypted with OpenSSL AES-256-CBC/PBKDF2 and authenticated with HMAC-SHA256 (encrypt-then-MAC).
+The passphrase is supplied only via environment.
 """
 import argparse
+import gzip
 import hashlib
 import hmac
 import os
+import shutil
+import sqlite3
 import subprocess
 import tempfile
 from pathlib import Path
 
 MAGIC = b"PASTATE1"
 ITERATIONS = 600_000
+MAX_GIT_BLOB_BYTES = 95 * 1024 * 1024
 
 
 def _key():
@@ -27,27 +32,58 @@ def _mac_key(passphrase: str, salt: bytes) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, ITERATIONS, dklen=32)
 
 
+def _checkpoint_sqlite(source: Path):
+    with source.open("rb") as f:
+        if f.read(16) != b"SQLite format 3\x00":
+            return
+    conn = sqlite3.connect(str(source), timeout=30)
+    try:
+        result = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if result and result[0] != 0:
+            raise SystemExit(f"SQLite WAL checkpoint is busy; refusing incomplete snapshot: {result}")
+        check = conn.execute("PRAGMA integrity_check").fetchone()
+        if not check or check[0] != "ok":
+            raise SystemExit(f"SQLite integrity check failed before snapshot: {check}")
+    finally:
+        conn.close()
+
+
 def encrypt(source: Path, destination: Path):
     passphrase = _key()
+    _checkpoint_sqlite(source)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(prefix=".state-", dir=destination.parent)
+    fd, compressed_name = tempfile.mkstemp(prefix=".state-gzip-", dir=destination.parent)
     os.close(fd)
-    temp = Path(temp_name)
+    compressed = Path(compressed_name)
+    fd, encrypted_name = tempfile.mkstemp(prefix=".state-cipher-", dir=destination.parent)
+    os.close(fd)
+    encrypted = Path(encrypted_name)
+    fd, output_name = tempfile.mkstemp(prefix=".state-final-", dir=destination.parent)
+    os.close(fd)
+    output = Path(output_name)
     try:
+        with source.open("rb") as src, gzip.open(compressed, "wb", compresslevel=6, mtime=0) as dst:
+            shutil.copyfileobj(src, dst, length=1024 * 1024)
         subprocess.run([
             "openssl", "enc", "-aes-256-cbc", "-salt", "-pbkdf2",
             "-iter", str(ITERATIONS), "-md", "sha256",
-            "-pass", "env:DB_ENCRYPTION_KEY", "-in", str(source), "-out", str(temp)
+            "-pass", "env:DB_ENCRYPTION_KEY", "-in", str(compressed), "-out", str(encrypted)
         ], check=True, env=os.environ.copy(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        payload = temp.read_bytes()
+        payload = encrypted.read_bytes()
         if len(payload) < 32 or payload[:8] != b"Salted__":
             raise SystemExit("OpenSSL returned an unexpected encrypted payload")
         salt = payload[8:16]
         tag = hmac.new(_mac_key(passphrase, salt), payload, hashlib.sha256).digest()
-        destination.write_bytes(MAGIC + salt + tag + payload)
-        os.chmod(destination, 0o600)
+        with output.open("wb") as f:
+            f.write(MAGIC + salt + tag + payload)
+        if output.stat().st_size > MAX_GIT_BLOB_BYTES:
+            raise SystemExit(f"Encrypted database is {output.stat().st_size:,} bytes; GitHub's 100 MB file limit is too close. Reduce retained paper full text or move state storage.")
+        os.chmod(output, 0o600)
+        os.replace(output, destination)
     finally:
-        temp.unlink(missing_ok=True)
+        compressed.unlink(missing_ok=True)
+        encrypted.unlink(missing_ok=True)
+        output.unlink(missing_ok=True)
 
 
 def decrypt(source: Path, destination: Path):
@@ -62,19 +98,30 @@ def decrypt(source: Path, destination: Path):
     if not hmac.compare_digest(tag, expected):
         raise SystemExit("Encrypted state authentication failed: wrong key or modified snapshot")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(prefix=".state-plain-", dir=destination.parent)
+    fd, cipher_name = tempfile.mkstemp(prefix=".state-cipher-", dir=destination.parent)
     os.close(fd)
-    temp = Path(temp_name)
+    cipher = Path(cipher_name)
+    fd, compressed_name = tempfile.mkstemp(prefix=".state-gzip-", dir=destination.parent)
+    os.close(fd)
+    compressed = Path(compressed_name)
+    fd, output_name = tempfile.mkstemp(prefix=".state-plain-", dir=destination.parent)
+    os.close(fd)
+    output = Path(output_name)
     try:
-        temp.write_bytes(payload)
+        cipher.write_bytes(payload)
         subprocess.run([
             "openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2",
             "-iter", str(ITERATIONS), "-md", "sha256",
-            "-pass", "env:DB_ENCRYPTION_KEY", "-in", str(temp), "-out", str(destination)
+            "-pass", "env:DB_ENCRYPTION_KEY", "-in", str(cipher), "-out", str(compressed)
         ], check=True, env=os.environ.copy(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        os.chmod(destination, 0o600)
+        with gzip.open(compressed, "rb") as src, output.open("wb") as dst:
+            shutil.copyfileobj(src, dst, length=1024 * 1024)
+        os.chmod(output, 0o600)
+        os.replace(output, destination)
     finally:
-        temp.unlink(missing_ok=True)
+        cipher.unlink(missing_ok=True)
+        compressed.unlink(missing_ok=True)
+        output.unlink(missing_ok=True)
 
 
 def main():
