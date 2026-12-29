@@ -67,9 +67,17 @@ the digest on Monday after that night's crawl.
 Google may not offer App Passwords for some managed, security-key-only, or Advanced Protection
 accounts. Do not use the normal Gmail password.
 
-## Enable GitHub Pages
+## Enable GitHub Pages and activate the pipeline
 
-After merging the workflow PR:
+After merging the workflow PR, configure the secrets above and then add this repository Actions variable:
+
+| Variable | Value |
+|---|---|
+| PAPER_AGENT_ENABLED | true |
+
+The publish job remains disabled until this variable is explicitly set to true. This prevents a merge or scheduled event from trying to run before secrets and Pages are ready.
+
+Then:
 
 1. Open repository Settings -> Pages.
 2. Under Build and deployment, choose GitHub Actions as the source.
