@@ -3,6 +3,7 @@
 
 SQLite WAL is checkpointed before snapshotting. The database is gzip-compressed, then
 encrypted with OpenSSL AES-256-CBC/PBKDF2 and authenticated with HMAC-SHA256 (encrypt-then-MAC).
+The MAC key is derived independently with domain separation from the AES key.
 The passphrase is supplied only via environment.
 """
 import argparse
@@ -29,13 +30,17 @@ def _key():
 
 
 def _mac_key(passphrase: str, salt: bytes) -> bytes:
-    return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, ITERATIONS, dklen=32)
+    # Domain separation is essential: never reuse the AES encryption key as the HMAC key.
+    return hashlib.pbkdf2_hmac(
+        "sha256", passphrase.encode("utf-8"), b"paper-agent-state-hmac-v1:" + salt,
+        ITERATIONS, dklen=32
+    )
 
 
 def _checkpoint_sqlite(source: Path):
     with source.open("rb") as f:
-        if f.read(16) != b"SQLite format 3\x00":
-            return
+        if f.read(16) != b"SQLite format 3\\x00":
+            raise SystemExit("Input is not a valid SQLite database; refusing to snapshot it")
     conn = sqlite3.connect(str(source), timeout=30)
     try:
         result = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
