@@ -132,8 +132,6 @@ jobs:
       - name: Run nightly crawl
         id: crawl
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        env:
-          CRAWL_SCHEDULED_AT: ${{ github.event.schedule }}
         run: |
           set +e
           python scripts/nightly_crawl.py
