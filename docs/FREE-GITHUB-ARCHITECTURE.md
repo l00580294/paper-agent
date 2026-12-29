@@ -19,16 +19,20 @@ standard runners, GitHub Pages, an encrypted state branch, and Gmail SMTP.
 ## Privacy and state design
 
 The source repository and Pages site are public. The SQLite database is **not** committed in
-plaintext. It contains recipient addresses, research interests, notes, project state and other
-private data. The workflow checkpoints SQLite WAL, verifies database integrity, gzip-compresses the snapshot, then encrypts it with OpenSSL AES-256-CBC + PBKDF2 and encrypt-then-MAC authentication (HMAC-SHA256). The MAC is verified before decryption. Only ciphertext is stored in the paper-agent-state branch. The encryption passphrase is the DB_ENCRYPTION_KEY Actions secret. Snapshots above 95 MiB are rejected before GitHub's 100 MB per-file limit.
+plaintext. The workflow checkpoints SQLite WAL, verifies database integrity, gzip-compresses the
+snapshot, then encrypts it with OpenSSL AES-256-CBC/PBKDF2 and encrypt-then-MAC authentication
+(HMAC-SHA256). The HMAC key is derived independently from the AES key using domain separation.
+The MAC is verified before decryption. Only ciphertext is stored in the paper-agent-state branch.
+The encryption passphrase is the DB_ENCRYPTION_KEY Actions secret. Snapshots above 95 MiB are
+rejected before GitHub's 100 MB per-file limit.
 
 The public exporter uses an explicit allowlist. It publishes paper metadata and abstracts only;
 it does not publish email addresses, research-interest text, notes, tags, chat, member data,
 screening rejection reasons, or internal crawl logs. Review the exporter before adding fields.
 
-The state branch is force-updated after each run and contains only the latest encrypted snapshot.
-This limits normal Git history growth but is not an independent backup. Export/decrypt a copy
-periodically and test recovery.
+The state branch is force-updated after each successful run and contains only the latest encrypted
+snapshot. This limits normal Git history growth but is not an independent backup. Export/decrypt a
+copy periodically and test recovery.
 
 ## Required GitHub Actions secrets
 
@@ -90,8 +94,7 @@ state, and deploy Pages.
 ## GitHub notifications
 
 When the crawl finds papers in the digest window, the workflow creates a dated public GitHub
-issue
-with the digest. GitHub sends notifications to users subscribed to issue notifications
+issue with the digest. GitHub sends notifications to users subscribed to issue notifications
 for the repository. This does not guarantee every repository watcher receives an email; users
 must configure their GitHub notification preferences and watch/subscription settings.
 
@@ -114,8 +117,8 @@ on project size.
 
 The original interactive Flask dashboard cannot run on GitHub Pages. This version provides a
 read-only static catalogue. Project setup and edits are controlled through the private
-PROJECTS_CONFIG_JSON secret. Browser-based editing, notes, chat and screening management are
-not part of this static site.
+PROJECTS_CONFIG_JSON secret. Browser-based editing, notes, chat and screening management
+are not part of this static site.
 
 ## Manual validation checklist
 
