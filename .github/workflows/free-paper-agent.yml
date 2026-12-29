@@ -75,10 +75,9 @@ jobs:
           mkdir -p /tmp/paper-agent
           if git fetch origin paper-agent-state; then
             git show FETCH_HEAD:state/paper-agent.db.enc > /tmp/paper-agent/paper-agent.db.enc
-            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
-              -pass env:DB_ENCRYPTION_KEY \
-              -in /tmp/paper-agent/paper-agent.db.enc \
-              -out /tmp/paper-agent/paper-agent.db
+            python scripts/secure_state.py decrypt \
+              --input /tmp/paper-agent/paper-agent.db.enc \
+              --output /tmp/paper-agent/paper-agent.db
           else
             echo "No encrypted state branch yet; this is the first run."
           fi
@@ -170,10 +169,9 @@ jobs:
             echo "No initialized database to persist; skipping state snapshot."
             exit 0
           fi
-          openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 \
-            -pass env:DB_ENCRYPTION_KEY \
-            -in /tmp/paper-agent/paper-agent.db \
-            -out /tmp/paper-agent/paper-agent.db.enc
+          python scripts/secure_state.py encrypt \
+            --input /tmp/paper-agent/paper-agent.db \
+            --output /tmp/paper-agent/paper-agent.db.enc
           git worktree add --detach /tmp/paper-agent-state "$GITHUB_SHA"
           cd /tmp/paper-agent-state
           git switch --orphan paper-agent-state
