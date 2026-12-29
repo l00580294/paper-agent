@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Processor Prefetch Research",
+    "slug": "processor-prefetch",
+    "research_interest": "Data, instruction and software prefetching; hardware prefetcher architecture; cache and memory hierarchy; TLB and address-translation prefetching; graph and pointer-chasing workloads. Prioritize MICRO, ISCA, HPCA, ASPLOS, SIGMETRICS and relevant systems/architecture venues.",
+    "notification_emails": ["graduate-reader@example.com", "professor@example.com"],
+    "email_preferences": {
+      "graduate-reader@example.com": "nightly",
+      "professor@example.com": "weekly"
+    },
+    "crawl_hour": 2,
+    "use_biorxiv": false,
+    "per_person": false,
+    "saved_keywords": ["hardware prefetching", "data prefetcher", "instruction prefetch", "software prefetching", "TLB prefetch", "address translation prefetch", "graph prefetching", "pointer chasing"]
+  }
+]
