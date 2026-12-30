@@ -80,5 +80,5 @@ def test_publish_does_not_export_unused_github_token():
 
 def test_write_permissions_are_scoped_to_publish_job():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
-    assert "permissions:\\n  contents: read\\njobs:" in workflow
-    assert "  publish:\\n    permissions:\\n      contents: write\\n      pages: write\\n      id-token: write" in workflow
+    assert "permissions:\n  contents: read\njobs:" in workflow
+    assert "  publish:\n    permissions:\n      contents: write\n      pages: write\n      id-token: write" in workflow
