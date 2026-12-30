@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Export a privacy-filtered static paper catalogue for GitHub Pages."""
-import html, json, os, shutil, sys
+import html, json, os, re, shutil, sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -26,7 +26,7 @@ def configured_public_slugs():
     slugs = set()
     for item in configs:
         slug = item.get("slug") if isinstance(item, dict) else None
-        if not isinstance(slug, str) or not slug or "/" in slug or "\\\\" in slug:
+        if not isinstance(slug, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug):
             raise SystemExit("Every configured public project must have a valid slug")
         slugs.add(slug)
     return slugs
