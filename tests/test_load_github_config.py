@@ -50,3 +50,9 @@ def test_loader_rejects_email_recipients_when_web_only():
     env = {**os.environ, "PAPER_AGENT_PRIVATE_CONFIG_JSON": json.dumps(config)}
     result = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True)
     assert result.returncode != 0 and "email is disabled" in result.stderr
+
+
+def test_workflow_exports_llm_api_key_for_crawl_steps():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert 'LLM_API_KEY: ${{ secrets.LLM_API_KEY }}' in workflow
+    assert 'echo "LLM_API_KEY=$LLM_API_KEY"' in workflow
