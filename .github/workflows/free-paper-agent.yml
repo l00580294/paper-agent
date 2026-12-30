@@ -10,8 +10,8 @@ on:
     branches: [main]
 
 concurrency:
-  group: paper-agent-${{ github.ref }}-${{ github.event_name == 'pull_request' && github.sha || 'deploy' }}
-  cancel-in-progress: false
+  group: paper-agent-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
