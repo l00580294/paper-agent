@@ -29,20 +29,23 @@ the encrypted state snapshot unrecoverable. Never commit the completed JSON.
 
 ## Groq Free model
 
-The workflow uses `https://api.groq.com/openai/v1` and the initial model candidate
-`openai/gpt-oss-20b`. Create a key at https://console.groq.com/keys. Do not enable a paid
-Developer plan, add a payment method, or enable automatic billing. Confirm model availability
-and current free limits in the Groq console before activation. A quota failure stops the run;
-there is no paid fallback.
+The workflow uses `https://api.groq.com/openai/v1` and `openai/gpt-oss-20b`. Groq's current
+Free Plan limits table lists this model (10 RPM, 100 RPD, 8K TPM, 200K TPD per organization/model
+at the time of this review); exact limits remain account-specific and can change. See
+https://console.groq.com/docs/rate-limits and https://console.groq.com/docs/models. Create a key at
+https://console.groq.com/keys. Do not upgrade to the paid Developer plan, add a payment method,
+or enable automatic billing. A quota failure stops the run; there is no paid fallback.
 
 ## State and public-site privacy
 
 The SQLite database is not committed in plaintext. The workflow encrypts the database snapshot
 and stores only ciphertext in the `paper-agent-state` branch. Keep an offline copy of the key.
 
-The public exporter publishes paper metadata and abstracts only. It does not publish email
-addresses, research-interest text, notes, tags, chat, member data, screening rejection reasons,
-or internal crawl logs. Review the exporter before adding fields.
+The public exporter publishes paper metadata and abstracts only, and only for project slugs
+explicitly listed in the private deployment configuration. Database projects not present in that
+allowlist are never exported. External paper/PDF links are restricted to HTTP(S) URLs. It does not
+publish email addresses, research-interest text, notes, tags, chat, member data, screening rejection
+reasons, or internal crawl logs. Review the exporter before adding fields.
 
 ## Activate the pipeline
 
