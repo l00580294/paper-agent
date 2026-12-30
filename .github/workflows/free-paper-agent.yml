@@ -17,7 +17,6 @@ permissions:
   contents: write
   pages: write
   id-token: write
-  pull-requests: read
 
 jobs:
   test:
@@ -95,7 +94,6 @@ jobs:
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           SCHOLAR_API_KEY: ${{ secrets.SCHOLAR_API_KEY }}
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
@@ -112,7 +110,6 @@ jobs:
             echo "CRAWL_DAYS_BACK=5"
             echo "PUBLIC_DIGEST_HOURS=30"
             echo "PAPER_AGENT_WEB_ONLY=1"
-            echo "GITHUB_TOKEN=$GITHUB_TOKEN"
           } >> "$GITHUB_ENV"
           touch /tmp/paper-agent/paper-agent.db
 
