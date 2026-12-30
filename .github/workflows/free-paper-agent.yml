@@ -96,6 +96,7 @@ jobs:
             test -n "$value" || { echo "Missing required runtime setting: $name"; exit 1; }
           done
           {
+            echo "LLM_API_KEY=$LLM_API_KEY"
             echo "SCHOLAR_API_KEY=$SCHOLAR_API_KEY"
             echo "SERVER_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
             echo "DATABASE_URL=sqlite:////tmp/paper-agent/paper-agent.db"
