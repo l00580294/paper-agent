@@ -84,10 +84,10 @@ def test_write_permissions_are_scoped_to_publish_job():
     assert "  publish:\n    permissions:\n      contents: write\n      pages: write\n      id-token: write" in workflow
 
 
-def test_pr_runs_use_unique_concurrency_groups():
+def test_pr_checks_cancel_stale_runs_but_production_does_not():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
-    assert "github.event_name == 'pull_request' && github.sha || 'deploy'" in workflow
-    assert "cancel-in-progress: false" in workflow
+    assert "group: paper-agent-${{ github.ref }}" in workflow
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
 
 
 def test_ci_does_not_upgrade_pip_unnecessarily():
@@ -95,8 +95,7 @@ def test_ci_does_not_upgrade_pip_unnecessarily():
     assert "pip install --upgrade pip" not in workflow
 
 
-def test_pr_runs_have_isolated_concurrency_and_timeout():
+def test_pr_test_job_has_runtime_timeout():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
-    assert "github.event_name == 'pull_request' && github.sha || 'deploy'" in workflow
     assert "  test:\n    permissions:\n      contents: read\n    if:" in workflow
     assert "    timeout-minutes: 15" in workflow
