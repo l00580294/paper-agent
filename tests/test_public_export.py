@@ -42,3 +42,7 @@ def test_export_allows_only_http_and_https_urls():
     assert exporter.public_http_url("data:text/html,hello") == ""
     assert exporter.public_http_url("//evil.example/path") == ""
     assert exporter.public_http_url(None) == ""
+
+
+def test_export_rejects_malformed_url():
+    assert exporter.public_http_url("http://[invalid") == ""
