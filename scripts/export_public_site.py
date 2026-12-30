@@ -3,6 +3,7 @@
 import html, json, os, shutil, sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import create_app
 from app.models import Project, ProjectPaper
@@ -10,13 +11,47 @@ from app.models import Project, ProjectPaper
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "site"
 
+
+def configured_public_slugs():
+    """Fail closed: only projects explicitly present in the private deployment config are public."""
+    raw = os.environ.get("PROJECTS_CONFIG_JSON", "").strip()
+    if not raw:
+        raise SystemExit("PROJECTS_CONFIG_JSON is required; refusing to export every database project")
+    try:
+        configs = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"PROJECTS_CONFIG_JSON is invalid: {exc}") from exc
+    if not isinstance(configs, list) or not configs:
+        raise SystemExit("PROJECTS_CONFIG_JSON must be a non-empty array")
+    slugs = set()
+    for item in configs:
+        slug = item.get("slug") if isinstance(item, dict) else None
+        if not isinstance(slug, str) or not slug or "/" in slug or "\\\\" in slug:
+            raise SystemExit("Every configured public project must have a valid slug")
+        slugs.add(slug)
+    return slugs
+
+
+def public_http_url(value):
+    """Only expose navigable HTTP(S) links; reject javascript:, data:, and malformed URLs."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    value = value.strip()
+    parsed = urlsplit(value)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return ""
+    return value
+
+
 def main():
     app = create_app()
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     hours = int(os.environ.get("PUBLIC_DIGEST_HOURS", "30"))
     cutoff = now - timedelta(hours=hours)
+    public_slugs = configured_public_slugs()
     with app.app_context():
-        projects = Project.query.filter(Project.trashed_at.is_(None)).order_by(Project.name).all()
+        projects = (Project.query.filter(Project.trashed_at.is_(None), Project.slug.in_(public_slugs))
+                    .order_by(Project.name).all())
         rows, digest = [], []
         for project in projects:
             links = (ProjectPaper.query.filter_by(project_id=project.id)
@@ -30,8 +65,8 @@ def main():
                     "project": project.name, "project_slug": project.slug,
                     "title": paper.title or "", "authors": paper.authors_list,
                     "year": paper.year or (paper.published_date.year if paper.published_date else None),
-                    "abstract": paper.abstract or "", "url": paper.landing_url,
-                    "pdf_url": paper.pdf_link,
+                    "abstract": paper.abstract or "", "url": public_http_url(paper.landing_url),
+                    "pdf_url": public_http_url(paper.pdf_link),
                     "venue": paper.venue or paper.scholar_venue or paper.journal_ref or "",
                     "citations": paper.citation_count or 0,
                     "arxiv_id": paper.arxiv_id if paper.is_arxiv else "",
@@ -52,7 +87,7 @@ def main():
                          f"- Venue: {p['venue'] or 'not yet known'}", f"- Citations: {p['citations']}", "",
                          p["abstract"][:1200], ""]
     (OUT / "digest.md").write_text("\n".join(digest_lines), encoding="utf-8")
-    projects_public = sorted({(p["project_slug"], p["project"]) for p in rows})
+    projects_public = sorted({(project.slug, project.name) for project in projects})
     options = "".join('<option value="' + html.escape(s, quote=True) + '">' + html.escape(n) + '</option>'
                       for s, n in projects_public)
     page = """<!doctype html><html lang="en"><head><meta charset="utf-8">
