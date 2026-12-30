@@ -82,3 +82,8 @@ def test_write_permissions_are_scoped_to_publish_job():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
     assert "permissions:\n  contents: read\njobs:" in workflow
     assert "  publish:\n    permissions:\n      contents: write\n      pages: write\n      id-token: write" in workflow
+
+
+def test_concurrency_only_cancels_superseded_pull_request_checks():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
