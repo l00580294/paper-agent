@@ -56,3 +56,10 @@ def test_workflow_exports_llm_api_key_for_crawl_steps():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
     assert 'LLM_API_KEY: ${{ secrets.LLM_API_KEY }}' in workflow
     assert 'echo "LLM_API_KEY=$LLM_API_KEY"' in workflow
+
+
+def test_state_restore_only_treats_missing_branch_as_first_run():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "git ls-remote --exit-code --heads origin paper-agent-state" in workflow
+    assert 'if [ "$status" -eq 2 ]; then' in workflow
+    assert 'exit "$status"' in workflow
