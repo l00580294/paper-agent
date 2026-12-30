@@ -17,7 +17,6 @@ permissions:
   contents: write
   pages: write
   id-token: write
-  issues: write
   pull-requests: read
 
 jobs:
@@ -92,7 +91,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS SMTP_USER SMTP_PASSWORD PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
+          for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
             value=$(printenv "$name" || true)
             test -n "$value" || { echo "Missing required runtime setting: $name"; exit 1; }
           done
@@ -117,21 +116,6 @@ jobs:
 
       - name: Export privacy-filtered static site
         run: python scripts/export_public_site.py
-
-      - name: Publish new-paper GitHub notification
-        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          count=$(cat site/digest_count.txt)
-          if [ "$count" -gt 0 ]; then
-            date_utc=$(date -u +%F)
-            gh issue create --repo "$GITHUB_REPOSITORY" \
-              --title "[Paper Agent] New papers — $date_utc" \
-              --body-file site/digest.md
-          else
-            echo "No new papers in the digest window; no issue created."
-          fi
 
       - name: Validate database and save encrypted application state
         if: success()
