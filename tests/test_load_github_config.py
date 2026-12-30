@@ -63,3 +63,9 @@ def test_state_restore_only_treats_missing_branch_as_first_run():
     assert "git ls-remote --exit-code --heads origin paper-agent-state" in workflow
     assert 'if [ "$status" -eq 2 ]; then' in workflow
     assert 'exit "$status"' in workflow
+
+
+def test_manual_dispatch_on_feature_branch_runs_tests_not_publish():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'" in workflow
+    assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in workflow
