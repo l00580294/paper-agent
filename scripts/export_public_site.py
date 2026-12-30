@@ -37,7 +37,10 @@ def public_http_url(value):
     if not isinstance(value, str) or not value.strip():
         return ""
     value = value.strip()
-    parsed = urlsplit(value)
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return ""
     if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
         return ""
     return value
