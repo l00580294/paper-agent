@@ -69,3 +69,10 @@ def test_manual_dispatch_on_feature_branch_runs_tests_not_publish():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
     assert "github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'" in workflow
     assert "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in workflow
+
+
+def test_publish_does_not_export_unused_github_token():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "GITHUB_TOKEN: ${{ github.token }}" not in workflow
+    assert 'echo "GITHUB_TOKEN=$GITHUB_TOKEN"' not in workflow
+    assert "pull-requests: read" not in workflow
