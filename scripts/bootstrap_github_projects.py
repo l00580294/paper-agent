@@ -18,16 +18,14 @@ def load_config():
     for item in projects:
         if not isinstance(item, dict):
             raise SystemExit("Each project entry must be an object")
-        for field in ("name", "slug", "research_interest", "notification_emails"):
+        for field in ("name", "slug", "research_interest"):
             if not item.get(field):
                 raise SystemExit(f"Each project requires {field!r}")
         if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", item["slug"]):
             raise SystemExit(f"Invalid project slug: {item['slug']!r}")
-        if not isinstance(item["notification_emails"], list) or not item["notification_emails"]:
-            raise SystemExit(f"{item['slug']}: notification_emails must be a non-empty array")
-        prefs = item.get("email_preferences", {})
-        if not isinstance(prefs, dict) or any(v not in ("nightly", "weekly", "off") for v in prefs.values()):
-            raise SystemExit(f"{item['slug']}: email_preferences values must be nightly, weekly, or off")
+        recipients = item.get("notification_emails", [])
+        if not isinstance(recipients, list) or recipients:
+            raise SystemExit(f"{item['slug']}: email is disabled; notification_emails must be omitted or empty")
         if int(item.get("crawl_hour", 2)) not in range(24):
             raise SystemExit(f"{item['slug']}: crawl_hour must be 0..23")
     return projects
@@ -43,18 +41,15 @@ def main():
                 db.session.add(project)
             project.name = cfg["name"]
             project.research_interest = cfg["research_interest"]
-            project.notification_emails = ",".join(e.strip().lower() for e in cfg["notification_emails"])
+            project.notification_emails = ""
             project.crawl_hour = int(cfg.get("crawl_hour", 2))
             project.use_biorxiv = bool(cfg.get("use_biorxiv", False))
             project.per_person = bool(cfg.get("per_person", False))
             keywords = cfg.get("saved_keywords")
             project.saved_keywords = json.dumps(keywords) if keywords else None
             db.session.flush()
-            members.sync_from_emails(project)
-            project.email_prefs = json.dumps({
-                e.strip().lower(): cfg.get("email_preferences", {}).get(e.strip().lower(), "nightly")
-                for e in cfg["notification_emails"]
-            })
+            # Web-only deployment: do not create recipient/member records.
+            project.email_prefs = "{}"
         db.session.commit()
     print(f"Configured {len(configs)} project(s). Recipient addresses remain in encrypted state.")
 
