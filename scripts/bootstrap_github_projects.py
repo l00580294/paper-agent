@@ -2,7 +2,7 @@
 """Create/update projects from the private PROJECTS_CONFIG_JSON Actions secret."""
 import json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from app import create_app, db, members
+from app import create_app, db
 from app.models import Project
 
 def load_config():
@@ -51,7 +51,7 @@ def main():
             # Web-only deployment: do not create recipient/member records.
             project.email_prefs = "{}"
         db.session.commit()
-    print(f"Configured {len(configs)} project(s). Recipient addresses remain in encrypted state.")
+    print(f"Configured {len(configs)} web-only project(s). Email notifications are disabled.")
 
 if __name__ == "__main__":
     main()
