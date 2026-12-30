@@ -75,13 +75,20 @@ jobs:
           set -euo pipefail
           test -n "$DB_ENCRYPTION_KEY" || { echo "Private config did not provide the database encryption key"; exit 1; }
           mkdir -p /tmp/paper-agent
-          if git fetch origin paper-agent-state; then
+          if git ls-remote --exit-code --heads origin paper-agent-state >/tmp/paper-agent/state-ref.txt; then
+            git fetch origin paper-agent-state
             git show FETCH_HEAD:state/paper-agent.db.enc > /tmp/paper-agent/paper-agent.db.enc
             python scripts/secure_state.py decrypt \
               --input /tmp/paper-agent/paper-agent.db.enc \
               --output /tmp/paper-agent/paper-agent.db
           else
-            echo "No encrypted state branch yet; this is the first run."
+            status=$?
+            if [ "$status" -eq 2 ]; then
+              echo "No encrypted state branch yet; this is the first run."
+            else
+              echo "Could not query encrypted state branch (git ls-remote exit $status)." >&2
+              exit "$status"
+            fi
           fi
 
       - name: Configure runtime environment
