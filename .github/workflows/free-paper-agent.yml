@@ -103,6 +103,7 @@ jobs:
             echo "CRAWL_HOUR_OVERRIDE=all"
             echo "CRAWL_DAYS_BACK=5"
             echo "PUBLIC_DIGEST_HOURS=30"
+            echo "PAPER_AGENT_WEB_ONLY=1"
             echo "GITHUB_TOKEN=$GITHUB_TOKEN"
           } >> "$GITHUB_ENV"
           touch /tmp/paper-agent/paper-agent.db
