@@ -14,12 +14,12 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   test:
+    permissions:
+      contents: read
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
@@ -45,6 +45,10 @@ jobs:
           python -m pytest tests/ -v -m "not slow"
 
   publish:
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAPER_AGENT_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360
