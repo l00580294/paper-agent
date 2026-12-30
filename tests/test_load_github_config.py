@@ -92,3 +92,10 @@ def test_concurrency_only_cancels_superseded_pull_request_checks():
 def test_ci_does_not_upgrade_pip_unnecessarily():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
     assert "pip install --upgrade pip" not in workflow
+
+
+def test_pr_runs_have_isolated_concurrency_and_timeout():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "github.event_name == 'pull_request' && github.sha || 'deploy'" in workflow
+    assert "  test:\n    permissions:\n      contents: read\n    if:" in workflow
+    assert "    timeout-minutes: 15" in workflow
