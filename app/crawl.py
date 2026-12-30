@@ -1221,6 +1221,12 @@ def send_notification(
     body) with an optional embedded figure. Returns True on success, False on any failure
     (missing recipient emails, missing credentials, send error) — never raises.
     """
+    # GitHub Pages deployment is strictly web-only. Never send mail even if legacy
+    # recipient or SMTP settings accidentally appear in the runner environment.
+    if os.environ.get("PAPER_AGENT_WEB_ONLY") == "1":
+        _log.info("[notification] skipped: web-only deployment")
+        return False
+
     notifier = os.environ.get("NOTIFIER_TYPE", "email").lower()
     server_url = os.environ.get("SERVER_URL", "http://localhost:5001")
 
