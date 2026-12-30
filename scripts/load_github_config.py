@@ -39,7 +39,7 @@ def load_config(raw: str) -> dict:
     for index, project in enumerate(projects):
         if not isinstance(project, dict):
             raise ValueError(f"projects[{index}] must be an object")
-        for field in ("name", "slug", "research_interest", "notification_emails"):
+        for field in ("name", "slug", "research_interest"):
             if not project.get(field):
                 raise ValueError(f"projects[{index}].{field} is required")
         recipients = project.get("notification_emails", [])
