@@ -84,9 +84,10 @@ def test_write_permissions_are_scoped_to_publish_job():
     assert "  publish:\n    permissions:\n      contents: write\n      pages: write\n      id-token: write" in workflow
 
 
-def test_concurrency_only_cancels_superseded_pull_request_checks():
+def test_pr_runs_use_unique_concurrency_groups():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
-    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
+    assert "github.event_name == 'pull_request' && github.sha || 'deploy'" in workflow
+    assert "cancel-in-progress: false" in workflow
 
 
 def test_ci_does_not_upgrade_pip_unnecessarily():
