@@ -66,12 +66,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Restore encrypted application state
+      - name: Load private deployment configuration
         env:
-          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
+          PAPER_AGENT_PRIVATE_CONFIG_JSON: ${{ secrets.PAPER_AGENT_PRIVATE_CONFIG_JSON }}
+        run: python scripts/load_github_config.py
+
+      - name: Restore encrypted application state
         run: |
           set -euo pipefail
-          test -n "$DB_ENCRYPTION_KEY" || { echo "Missing DB_ENCRYPTION_KEY Actions secret"; exit 1; }
+          test -n "$DB_ENCRYPTION_KEY" || { echo "Private config did not provide the database encryption key"; exit 1; }
           mkdir -p /tmp/paper-agent
           if git fetch origin paper-agent-state; then
             git show FETCH_HEAD:state/paper-agent.db.enc > /tmp/paper-agent/paper-agent.db.enc
@@ -84,35 +87,17 @@ jobs:
 
       - name: Configure runtime environment
         env:
-          SECRET_KEY: ${{ secrets.PAPER_AGENT_SECRET_KEY }}
-          SITE_PASSWORD: ${{ secrets.PAPER_AGENT_SITE_PASSWORD }}
-          LLM_API_BASE: ${{ secrets.LLM_API_BASE }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          LLM_MODELS: ${{ secrets.LLM_MODELS }}
           SCHOLAR_API_KEY: ${{ secrets.SCHOLAR_API_KEY }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
-          PROJECTS_CONFIG_JSON: ${{ secrets.PROJECTS_CONFIG_JSON }}
-          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS SMTP_USER SMTP_PASSWORD PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
             value=$(printenv "$name" || true)
-            test -n "$value" || { echo "Missing required Actions secret: $name"; exit 1; }
+            test -n "$value" || { echo "Missing required runtime setting: $name"; exit 1; }
           done
           {
-            echo "SECRET_KEY=$SECRET_KEY"
-            echo "SITE_PASSWORD=$SITE_PASSWORD"
-            echo "LLM_API_BASE=$LLM_API_BASE"
-            echo "LLM_API_KEY=$LLM_API_KEY"
-            echo "LLM_MODELS=$LLM_MODELS"
             echo "SCHOLAR_API_KEY=$SCHOLAR_API_KEY"
-            echo "SMTP_HOST=smtp.gmail.com"
-            echo "SMTP_PORT=465"
-            echo "SMTP_USER=$SMTP_USER"
-            echo "SMTP_PASSWORD=$SMTP_PASSWORD"
-            echo "NOTIFIER_TYPE=email"
             echo "SERVER_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
             echo "DATABASE_URL=sqlite:////tmp/paper-agent/paper-agent.db"
             echo "LOGS_DIR=/tmp/paper-agent/logs"
@@ -124,8 +109,6 @@ jobs:
           touch /tmp/paper-agent/paper-agent.db
 
       - name: Bootstrap project configuration
-        env:
-          PROJECTS_CONFIG_JSON: ${{ secrets.PROJECTS_CONFIG_JSON }}
         run: python scripts/bootstrap_github_projects.py
 
       - name: Run nightly crawl
@@ -152,8 +135,6 @@ jobs:
 
       - name: Validate database and save encrypted application state
         if: success()
-        env:
-          DB_ENCRYPTION_KEY: ${{ secrets.DB_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
           python - <<'PY'
