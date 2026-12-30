@@ -27,6 +27,24 @@ See `config/github-private-config.example.json`. The private config contains no 
 addresses or SMTP credentials. Back up the database encryption key offline; losing it makes
 the encrypted state snapshot unrecoverable. Never commit the completed JSON.
 
+### Configure the two secrets
+
+1. Keep the existing `LLM_API_KEY` secret with your Groq key. Do not paste it into source files.
+2. Generate a random database key locally (Python required):
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+3. Copy `config/github-private-config.example.json` into a local text editor and replace the
+   `db_encryption_key` placeholder with the generated value. Keep the project settings as
+   desired; leave `notification_emails` empty or omit it.
+4. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
+   Set the name to `PAPER_AGENT_PRIVATE_CONFIG_JSON` and the value to the entire completed JSON
+   document (not just the encryption key).
+5. Save it. Do not create Gmail, SMTP, `LLM_API_BASE`, or `LLM_MODELS` secrets; the workflow
+   supplies the Groq endpoint/model itself. Existing unused secrets may simply be left in place.
+
+Never send either secret in chat, add them to a commit, or put them in a public issue.
+
 ## Groq Free model
 
 The workflow uses `https://api.groq.com/openai/v1` and `openai/gpt-oss-20b`. Groq's current
