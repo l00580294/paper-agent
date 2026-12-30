@@ -87,3 +87,8 @@ def test_write_permissions_are_scoped_to_publish_job():
 def test_concurrency_only_cancels_superseded_pull_request_checks():
     workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in workflow
+
+
+def test_ci_does_not_upgrade_pip_unnecessarily():
+    workflow = (ROOT / ".github" / "workflows" / "free-paper-agent.yml").read_text()
+    assert "pip install --upgrade pip" not in workflow
