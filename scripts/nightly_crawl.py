@@ -308,7 +308,9 @@ def _nightly_crawl():
         for idx, project in enumerate(projects, 1):
             keywords_override = project.saved_keywords_list if project.saved_keywords else None
             _log.info("[nightly] ── project %d/%d: %s ──────────────────────", idx, len(projects), project.name)
-            if not _check_inactivity(project):
+            # Static GitHub Pages cannot record dashboard activity. Do not auto-disable
+            # scheduled crawling based on the legacy interactive-app inactivity timer.
+            if os.environ.get("PAPER_AGENT_WEB_ONLY") != "1" and not _check_inactivity(project):
                 continue
             if keywords_override:
                 _log.info("[nightly] using saved keywords (%d): %s", len(keywords_override), keywords_override)

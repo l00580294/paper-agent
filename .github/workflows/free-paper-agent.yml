@@ -1,0 +1,163 @@
+name: Free Paper Agent
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: paper-agent-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run tests
+        env:
+          SECRET_KEY: ci-only-secret
+          SITE_PASSWORD: ci-only-password
+          LLM_API_BASE: https://example.invalid/v1
+          LLM_API_KEY: ci-only-key
+          LLM_MODELS: ci-placeholder,ci-fallback
+          DATABASE_URL: sqlite:////tmp/paper-agent-ci.db
+        run: |
+          python -m compileall -q scripts
+          python -m pytest tests/ -v -m "not slow"
+
+  publish:
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.PAPER_AGENT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Load private deployment configuration
+        env:
+          PAPER_AGENT_PRIVATE_CONFIG_JSON: ${{ secrets.PAPER_AGENT_PRIVATE_CONFIG_JSON }}
+        run: python scripts/load_github_config.py
+
+      - name: Restore encrypted application state
+        run: |
+          set -euo pipefail
+          test -n "$DB_ENCRYPTION_KEY" || { echo "Private config did not provide the database encryption key"; exit 1; }
+          mkdir -p /tmp/paper-agent
+          if git ls-remote --exit-code --heads origin paper-agent-state >/tmp/paper-agent/state-ref.txt; then
+            git fetch origin paper-agent-state
+            git show FETCH_HEAD:state/paper-agent.db.enc > /tmp/paper-agent/paper-agent.db.enc
+            python scripts/secure_state.py decrypt \
+              --input /tmp/paper-agent/paper-agent.db.enc \
+              --output /tmp/paper-agent/paper-agent.db
+          else
+            status=$?
+            if [ "$status" -eq 2 ]; then
+              echo "No encrypted state branch yet; this is the first run."
+            else
+              echo "Could not query encrypted state branch (git ls-remote exit $status)." >&2
+              exit "$status"
+            fi
+          fi
+
+      - name: Configure runtime environment
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          SCHOLAR_API_KEY: ${{ secrets.SCHOLAR_API_KEY }}
+        run: |
+          set -euo pipefail
+          for name in SECRET_KEY SITE_PASSWORD LLM_API_BASE LLM_API_KEY LLM_MODELS PROJECTS_CONFIG_JSON DB_ENCRYPTION_KEY; do
+            value=$(printenv "$name" || true)
+            test -n "$value" || { echo "Missing required runtime setting: $name"; exit 1; }
+          done
+          {
+            echo "LLM_API_KEY=$LLM_API_KEY"
+            echo "SCHOLAR_API_KEY=$SCHOLAR_API_KEY"
+            echo "SERVER_URL=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+            echo "DATABASE_URL=sqlite:////tmp/paper-agent/paper-agent.db"
+            echo "LOGS_DIR=/tmp/paper-agent/logs"
+            echo "CRAWL_HOUR_OVERRIDE=all"
+            echo "CRAWL_DAYS_BACK=5"
+            echo "PUBLIC_DIGEST_HOURS=30"
+            echo "PAPER_AGENT_WEB_ONLY=1"
+          } >> "$GITHUB_ENV"
+          touch /tmp/paper-agent/paper-agent.db
+
+      - name: Bootstrap project configuration
+        run: python scripts/bootstrap_github_projects.py
+
+      - name: Run nightly crawl
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python scripts/nightly_crawl.py
+
+      - name: Export privacy-filtered static site
+        run: python scripts/export_public_site.py
+
+      - name: Validate database and save encrypted application state
+        if: success()
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import sqlite3
+          path = "/tmp/paper-agent/paper-agent.db"
+          conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+          result = conn.execute("PRAGMA integrity_check").fetchone()
+          conn.close()
+          if not result or result[0] != "ok":
+              raise SystemExit(f"Refusing to persist invalid SQLite state: {result}")
+          PY
+          python scripts/secure_state.py encrypt \
+            --input /tmp/paper-agent/paper-agent.db \
+            --output /tmp/paper-agent/paper-agent.db.enc
+          git worktree add --detach /tmp/paper-agent-state "$GITHUB_SHA"
+          cd /tmp/paper-agent-state
+          git switch --orphan paper-agent-state
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p state
+          cp /tmp/paper-agent/paper-agent.db.enc state/paper-agent.db.enc
+          git add state/paper-agent.db.enc
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Update encrypted Paper Agent state"
+          git push --force origin HEAD:refs/heads/paper-agent-state
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
